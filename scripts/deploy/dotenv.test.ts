@@ -187,7 +187,6 @@ function validEnv(overrides: Record<string, string> = {}): string[] {
     PAYPAL_CLIENT_ID: '"fixture-client-id"',
     PAYPAL_CLIENT_SECRET: `"${SECRET_VALUES.PAYPAL_CLIENT_SECRET}"`,
     PAYPAL_WEBHOOK_ID: '"WH-FIXTURE-123"',
-    NEXT_PUBLIC_PAYPAL_CLIENT_ID: '"fixture-client-id"',
     RESEND_API_KEY: `"${SECRET_VALUES.RESEND_API_KEY}"`,
     EMAIL_FROM: '"BCC Rentals <rentals@example.org>"',
     STAFF_NOTIFICATION_EMAIL: '"staff@example.org"',

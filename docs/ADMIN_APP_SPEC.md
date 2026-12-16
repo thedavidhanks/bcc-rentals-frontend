@@ -483,8 +483,10 @@ for the full command set. Key points:
 - Custom domain: map e.g. `admin.bachmancc.org` via `gcloud beta run domain-mappings create`
   and a GoDaddy CNAME. **Add that domain to Firebase Auth's Authorized Domains** and to each
   social provider's allowed redirect/callback list.
-- `NEXT_PUBLIC_*` vars are inlined at **build time** — pass them as build env vars, not just
-  runtime (see the storefront runbook's `NEXT_PUBLIC_PAYPAL_CLIENT_ID` note).
+- `NEXT_PUBLIC_*` vars are inlined at **build time**, so a Cloud Run runtime env var never
+  reaches client code, and `--set-build-env-vars` doesn't reach a `Dockerfile` build either.
+  Prefer reading public config on the server and passing it as a prop at request time (the
+  storefront does this for the PayPal client ID; storefront Issue #29).
 
 ---
 

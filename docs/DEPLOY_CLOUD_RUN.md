@@ -38,22 +38,21 @@ gcloud services enable \
   artifactregistry.googleapis.com \
   secretmanager.googleapis.com
 
-# Deploy from source. NEXT_PUBLIC_PAYPAL_CLIENT_ID is inlined into the browser
-# bundle AT BUILD TIME (it's read client-side), so it must be a BUILD arg, not a
-# runtime env var. --allow-unauthenticated makes the storefront public.
+# Deploy from source. The Docker build needs no env or build args: the PayPal
+# client ID reaches the browser at request time (the server page reads
+# PAYPAL_CLIENT_ID and passes it down), so all config is runtime env (N3.3).
+# --allow-unauthenticated makes the storefront public.
 gcloud run deploy "$SERVICE" \
   --source . \
   --region "$REGION" \
   --port 8080 \
   --min-instances 0 \
-  --allow-unauthenticated \
-  --set-build-env-vars "NEXT_PUBLIC_PAYPAL_CLIENT_ID=YOUR_LIVE_PAYPAL_CLIENT_ID"
+  --allow-unauthenticated
 ```
 
-> The flag is `--set-build-env-vars` (older docs/versions show `--build-env-vars`,
-> which current gcloud rejects). If your gcloud version supports neither on
-> `run deploy`, instead build first with a substitution and deploy the image:
-> `gcloud builds submit --tag $REGION-docker.pkg.dev/$PROJECT_ID/bcc-rentals/app --substitutions _PAYPAL=... ` (with a `cloudbuild.yaml` passing `--build-arg NEXT_PUBLIC_PAYPAL_CLIENT_ID=$_PAYPAL`), then `gcloud run deploy $SERVICE --image ...`.
+> Don't add `--set-build-env-vars`: it only applies to buildpack builds, never to
+> this repo's `Dockerfile` build, so any value passed that way is silently
+> dropped (Issue #29).
 
 The first deploy prints the service URL (`https://bcc-rentals-xxxx.a.run.app`).
 Use it for the initial smoke test before the custom domain is live.
@@ -111,11 +110,9 @@ the custom domain and change `PAYPAL_ENV` to `live` in `.env.local` (the script
 sources it from there).
 
 Notes:
-- `NEXT_PUBLIC_PAYPAL_CLIENT_ID` appears in **both** the build arg (N3.2) and the
-  runtime env — the build value is what the browser actually ships; the runtime
-  copy just satisfies `lib/env.ts` at boot. Keep them identical, and note the
-  browser only picks up a new value on the next `--set-build-env-vars` **rebuild**,
-  not from this runtime update.
+- No build-time env is needed. The browser gets the PayPal client ID from the
+  runtime `PAYPAL_CLIENT_ID` (the product page passes it to the booking widget),
+  so changing it here takes effect on the next revision with no rebuild.
 - Stripe has been removed (Block D / D1) — no `STRIPE_*` vars are needed. PayPal
   handles cards via guest checkout.
 - `DATABASE_URL` defaults to Neon's **pooled `main`** endpoint (read from

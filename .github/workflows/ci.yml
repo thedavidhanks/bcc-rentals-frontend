@@ -47,9 +47,8 @@ jobs:
         # missing, so a bare `next build` would crash here with none of those
         # secrets available. SKIP_ENV_VALIDATION=1 bypasses that parse for the
         # build only; every DB/product route is force-dynamic, so nothing
-        # queries a live service while building. Verified locally that the
-        # build does not require NEXT_PUBLIC_PAYPAL_CLIENT_ID (or any other
-        # NEXT_PUBLIC_* var) to complete with this flag set.
+        # queries a live service while building. No build-time env is needed:
+        # the PayPal client ID reaches the browser at request time (Issue #29).
         run: npm run build
         env:
           SKIP_ENV_VALIDATION: "1"
