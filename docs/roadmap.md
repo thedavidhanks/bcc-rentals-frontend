@@ -59,7 +59,7 @@ calendar feed staff can subscribe to.
 Renters can browse rentals by category instead of scrolling one long
 list.
 
-### Block 3 — Containerize + deploy to Cloud Run
+### Block 3 — Containerize + deploy to Cloud Run (complete)
 
 The storefront runs on Google Cloud at a public address, with its
 secrets kept in Secret Manager, so it no longer depends on a
