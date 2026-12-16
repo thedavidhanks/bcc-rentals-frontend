@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { formatCents } from "@/lib/products/pricing";
 import type { Order } from "@/lib/orders/store";
 import type { Product } from "@/lib/products/types";
+import { formatRentalWindow } from "@/lib/time/format";
 import { renderConfirmationHtml } from "./templates/confirmation";
 
 // Lazy: the Resend constructor throws on a missing key, so defer creation until
@@ -28,6 +29,7 @@ export async function sendBookingConfirmation(input: {
     productName: product.name,
     startISO: order.startISO,
     endISO: order.endISO,
+    unit: product.unit,
     totalFormatted: formatCents(order.totalCents),
     referenceNumber,
     orderId: order.id,
@@ -62,11 +64,17 @@ export async function sendStaffNotification(input: {
 }): Promise<void> {
   const { order, product, referenceNumber } = input;
   const c = order.customer;
+  // BCC (Eastern) time, never the server's zone (Cloud Run runs in UTC).
+  const when = formatRentalWindow({
+    startISO: order.startISO,
+    endISO: order.endISO,
+    unit: product.unit,
+  });
 
   const rows: [string, string][] = [
     ["Item", product.name],
-    ["From", order.startISO],
-    ["Until", order.endISO],
+    ["From", when.from],
+    [when.endLabel, when.until],
     ["Total", formatCents(order.totalCents)],
     ["Customer", `${c.firstName} ${c.lastName}`],
     ["Email", c.email],

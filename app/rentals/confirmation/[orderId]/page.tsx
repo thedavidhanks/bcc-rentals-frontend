@@ -1,8 +1,8 @@
 import Link from "next/link";
-import { format, parseISO } from "date-fns";
 import { getOrder } from "@/lib/orders/store";
 import { getProduct } from "@/lib/products/repository";
 import { formatCents } from "@/lib/products/pricing";
+import { formatRentalWindow } from "@/lib/time/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -96,6 +96,13 @@ export default async function ConfirmationPage({
     );
   }
 
+  // Shown in BCC (Eastern) time, not the server's zone (Cloud Run runs in UTC).
+  const when = formatRentalWindow({
+    startISO: order.startISO,
+    endISO: order.endISO,
+    unit: product?.unit,
+  });
+
   return (
     <Card>
       <CardHeader>
@@ -107,9 +114,9 @@ export default async function ConfirmationPage({
           <dt className="text-muted-foreground">Item</dt>
           <dd>{productName}</dd>
           <dt className="text-muted-foreground">From</dt>
-          <dd>{format(parseISO(order.startISO), "EEE, MMM d, yyyy 'at' h:mm a")}</dd>
-          <dt className="text-muted-foreground">Until</dt>
-          <dd>{format(parseISO(order.endISO), "EEE, MMM d, yyyy 'at' h:mm a")}</dd>
+          <dd>{when.from}</dd>
+          <dt className="text-muted-foreground">{when.endLabel}</dt>
+          <dd>{when.until}</dd>
           <dt className="text-muted-foreground">Total</dt>
           <dd>{formatCents(order.totalCents)}</dd>
           {order.reservationRef && (
