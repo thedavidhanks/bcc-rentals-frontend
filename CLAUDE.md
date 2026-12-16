@@ -35,11 +35,27 @@ npm run typecheck  # tsc --noEmit
 npm run lint       # next lint
 npm run test       # vitest run
 npm run test:watch # vitest in watch mode
+npm run gcp:logins # renew both Google logins (GCP_RENTALS_ACCOUNT, then GCP_VERTEX_ACCOUNT); see below
 ```
 
 Run a single Vitest file: `npx vitest run lib/products/pricing.test.ts`. Tests use jsdom + `@testing-library/react`; setup lives in [vitest.setup.ts](vitest.setup.ts).
 
 The `@/*` path alias maps to the repo root (configured in both [tsconfig.json](tsconfig.json) and [vitest.config.ts](vitest.config.ts)).
+
+## When Dave asks you to renew the Google logins
+
+[scripts/gcp/refresh-gcp-logins.sh](scripts/gcp/refresh-gcp-logins.sh) renews both ADC files in `/home/node/.config/gcloud`. The credential for the account in `GCP_VERTEX_ACCOUNT` stays as the default ADC, which Claude Code uses for Vertex AI. The credential for the account in `GCP_RENTALS_ACCOUNT` goes to `bcc-admin-adc.json`, which `.env.local` uses as `GOOGLE_APPLICATION_CREDENTIALS`. The full procedure is in [README.md § Google logins](README.md#google-logins-claude-code-on-vertex-ai-and-gcp--npm-run-gcplogins). Both account emails live in `.env.local`, never in tracked files.
+
+**Dave always runs this script himself. Never run it yourself.** gcloud in this container cannot open a browser, so each sign-in waits for a verification code typed into the terminal, and your shell has no terminal input. When Dave asks you to renew the logins, or when a command fails with an expired Google credential (for example `invalid_grant` or `Reauthentication is needed`), follow these rules:
+
+1. Give Dave these commands to run in a VS Code terminal inside this container: `cd /workspaces/bcc-rentals-frontend` and then `npm run gcp:logins`.
+2. Tell Dave the order of the two sign-ins. He signs in as the account in `GCP_RENTALS_ACCOUNT` first and as the account in `GCP_VERTEX_ACCOUNT` second. For each one, he opens the printed URL, signs in, and pastes the verification code back into the terminal.
+3. Tell Dave that a successful run ends with `Done.` and the paths of both credential files.
+4. If Dave pastes an error, explain it. Each error names the failed step and what to rerun.
+5. This container's gcloud config is its own Docker volume. If the `bcc-rentals-admin` container also needs a login, remind Dave to run the script there too.
+6. Never print the contents of any credential file or its `.bak` copies.
+
+An identical copy of the script lives in `bcc-rentals-admin`. Edit both copies together.
 
 ## Planning & tracking
 
