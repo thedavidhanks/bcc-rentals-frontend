@@ -33,6 +33,12 @@ describe("formatBccDate / formatBccTime / formatBccDateTime", () => {
     expect(formatBccTime("2026-11-01T05:30:00Z")).toBe("1:30 AM Eastern Daylight Time");
     expect(formatBccTime("2026-11-01T06:30:00Z")).toBe("1:30 AM Eastern Standard Time");
   });
+
+  it("follows the DST change (Mar 8, 2026 spring forward)", () => {
+    // 2:00 AM EST jumps straight to 3:00 AM EDT — 2:30 AM never occurs.
+    expect(formatBccTime("2026-03-08T06:30:00Z")).toBe("1:30 AM Eastern Standard Time");
+    expect(formatBccTime("2026-03-08T07:30:00Z")).toBe("3:30 AM Eastern Daylight Time");
+  });
 });
 
 describe("formatRentalWindow", () => {
@@ -88,5 +94,32 @@ describe("formatRentalWindow", () => {
       formatRentalWindow({ startISO: "2026-07-04T01:00:00Z", endISO: "2026-07-04T03:00:00Z" })
         .endLabel,
     ).toBe("Until");
+  });
+
+  it("respects an explicit hourly unit even when bounds land on BCC midnight", () => {
+    // A midnight-to-midnight hourly booking (e.g. an overnight slot) must not
+    // be reinterpreted as full-day just because both ends are on the hour.
+    expect(
+      formatRentalWindow({
+        startISO: "2026-07-03T04:00:00.000Z",
+        endISO: "2026-07-04T04:00:00.000Z",
+        unit: "hourly",
+      }),
+    ).toEqual({
+      endLabel: "Until",
+      from: "Fri, Jul 3, 2026 at 12:00 AM Eastern Daylight Time",
+      until: "Sat, Jul 4, 2026 at 12:00 AM Eastern Daylight Time",
+    });
+  });
+
+  it("full-day: multi-day window across spring-forward DST ends on the last booked day", () => {
+    // Mar 7 (EST) .. Mar 8 inclusive; exclusive end is Mar 9 00:00 EDT (UTC-4)
+    expect(
+      formatRentalWindow({
+        startISO: "2026-03-07T05:00:00.000Z",
+        endISO: "2026-03-09T04:00:00.000Z",
+        unit: "full-day",
+      }),
+    ).toEqual({ endLabel: "Through", from: "Sat, Mar 7, 2026", until: "Sun, Mar 8, 2026" });
   });
 });
