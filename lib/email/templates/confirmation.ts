@@ -1,10 +1,13 @@
-import { format, parseISO } from "date-fns";
+import type { ProductUnit } from "@/lib/products/types";
+import { formatRentalWindow } from "@/lib/time/format";
 
 type Args = {
   customerName: string;
   productName: string;
   startISO: string;
   endISO: string;
+  /** Product unit, so full-day rentals show as dates. Inferred when omitted. */
+  unit?: ProductUnit;
   totalFormatted: string;
   referenceNumber: string;
   orderId: string;
@@ -19,8 +22,13 @@ function escape(s: string): string {
 }
 
 export function renderConfirmationHtml(args: Args): string {
-  const start = format(parseISO(args.startISO), "EEEE, MMMM d, yyyy 'at' h:mm a");
-  const end = format(parseISO(args.endISO), "EEEE, MMMM d, yyyy 'at' h:mm a");
+  // BCC (Eastern) time, never the server's zone (Cloud Run runs in UTC).
+  const when = formatRentalWindow({
+    startISO: args.startISO,
+    endISO: args.endISO,
+    unit: args.unit,
+    style: "long",
+  });
   return `<!doctype html>
 <html>
   <body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #111;">
@@ -29,8 +37,8 @@ export function renderConfirmationHtml(args: Args): string {
     <p>Thanks for renting from the Bachman Community Center. Here are your details:</p>
     <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
       <tr><td style="padding: 6px 0;"><strong>Item</strong></td><td>${escape(args.productName)}</td></tr>
-      <tr><td style="padding: 6px 0;"><strong>From</strong></td><td>${escape(start)}</td></tr>
-      <tr><td style="padding: 6px 0;"><strong>Until</strong></td><td>${escape(end)}</td></tr>
+      <tr><td style="padding: 6px 0;"><strong>From</strong></td><td>${escape(when.from)}</td></tr>
+      <tr><td style="padding: 6px 0;"><strong>${when.endLabel}</strong></td><td>${escape(when.until)}</td></tr>
       <tr><td style="padding: 6px 0;"><strong>Total paid</strong></td><td>${escape(args.totalFormatted)}</td></tr>
       <tr><td style="padding: 6px 0;"><strong>Reference</strong></td><td>${escape(args.referenceNumber)}</td></tr>
       <tr><td style="padding: 6px 0;"><strong>Order ID</strong></td><td>${escape(args.orderId)}</td></tr>

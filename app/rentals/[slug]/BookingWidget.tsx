@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { addDays, addHours, format, startOfDay } from "date-fns";
-import { DayPicker } from "react-day-picker";
+import { useEffect, useMemo, useState } from "react";
+import { addDays, addHours, format } from "date-fns";
+import { DayPicker, type DateRange, type Modifiers } from "react-day-picker";
 import "react-day-picker/style.css";
 import { PayPalButtons, PayPalScriptProvider } from "@paypal/react-paypal-js";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,14 +10,46 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { quote, formatCents, PricingError } from "@/lib/products/pricing";
 import type { Product } from "@/lib/products/types";
+import {
+  addCalendarDays,
+  bccCalendarDate,
+  bccDayWindow,
+  bookedDays,
+  bookedStartHours,
+  calendarDateOf,
+  dayKey,
+  hourlyWindow,
+  isWindowAvailable,
+  localDateOf,
+  type AvailabilitySnapshot,
+} from "@/lib/scheduler/availability";
 
 type Customer = { firstName: string; lastName: string; email: string; phone: string };
 
-function isoStartOfDay(d: Date): string {
-  return startOfDay(d).toISOString();
+type AvailabilityState =
+  | { status: "loading" }
+  | { status: "ready"; snapshot: AvailabilitySnapshot }
+  | { status: "error" };
+
+const MINUTE_MS = 60_000;
+
+/**
+ * Booking-window range for a full-day selection, in BCC time: the start of the
+ * first day through the start of the day after the last (half-open).
+ */
+function fullDayRange(from: Date, to: Date): { startISO: string; endISO: string } {
+  return {
+    startISO: bccDayWindow(calendarDateOf(from)).startISO,
+    endISO: bccDayWindow(calendarDateOf(to)).endISO,
+  };
 }
-function isoNextDayStart(d: Date): string {
-  return startOfDay(addDays(d, 1)).toISOString();
+
+function dayButtonLabel(date: Date, modifiers: Modifiers): string {
+  let label = format(date, "PPPP");
+  if (modifiers.today) label = `Today, ${label}`;
+  if (modifiers.booked) label = `${label}, booked`;
+  if (modifiers.selected) label = `${label}, selected`;
+  return label;
 }
 
 export function BookingWidget({
@@ -31,7 +63,10 @@ export function BookingWidget({
    */
   paypalClientId: string;
 }) {
-  const today = startOfDay(new Date());
+  // "Today" is the BCC (America/New_York) calendar day, so every renter sees
+  // the same booking window and booked days as the server's policy check.
+  const todayCd = bccCalendarDate(new Date());
+  const today = localDateOf(todayCd);
   const minDate = addHours(today, product.bookingWindow.minLeadHours);
   const maxDate = addDays(today, product.bookingWindow.maxAdvanceDays);
   // Local const so discriminated-union narrowing on `kind` survives into closures.
@@ -48,22 +83,115 @@ export function BookingWidget({
     phone: "",
   });
   const [error, setError] = useState<string | null>(null);
+  const [rangeNote, setRangeNote] = useState<string | null>(null);
+  const [availability, setAvailability] = useState<AvailabilityState>({ status: "loading" });
+
+  // Load existing reservations over the whole booking window once. The route
+  // returns only { startISO, endISO, quantity, status } — no renter details.
+  const todayKey = dayKey(todayCd);
+  const { slug, bufferMinutes, bookingWindow } = product;
+  const maxAdvanceDays = bookingWindow.maxAdvanceDays;
+  useEffect(() => {
+    const startCd = bccCalendarDate(new Date());
+    const from = new Date(
+      new Date(bccDayWindow(startCd).startISO).getTime() - bufferMinutes * MINUTE_MS,
+    );
+    const to = new Date(
+      new Date(bccDayWindow(addCalendarDays(startCd, maxAdvanceDays)).endISO).getTime() +
+        bufferMinutes * MINUTE_MS,
+    );
+    const params = new URLSearchParams({
+      slug,
+      from: from.toISOString(),
+      to: to.toISOString(),
+    });
+    const controller = new AbortController();
+    fetch(`/api/availability?${params}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`availability ${res.status}`);
+        const data = (await res.json()) as AvailabilitySnapshot;
+        if (typeof data.totalStock !== "number" || !Array.isArray(data.reservations)) {
+          throw new Error("availability: unexpected response");
+        }
+        setAvailability({
+          status: "ready",
+          snapshot: { totalStock: data.totalStock, reservations: data.reservations },
+        });
+      })
+      .catch(() => {
+        if (controller.signal.aborted) return;
+        setAvailability({ status: "error" });
+      });
+    return () => controller.abort();
+  }, [slug, bufferMinutes, maxAdvanceDays, todayKey]);
+
+  const snapshot = availability.status === "ready" ? availability.snapshot : null;
+
+  // Full-day items: BCC days that can't take one more unit.
+  const bookedDayKeys = useMemo(() => {
+    if (!snapshot || product.unit !== "full-day") return new Set<string>();
+    return bookedDays(
+      snapshot,
+      todayCd,
+      addCalendarDays(todayCd, maxAdvanceDays),
+      bufferMinutes,
+    );
+    // todayKey stands in for todayCd (a fresh object every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshot, product.unit, todayKey, maxAdvanceDays, bufferMinutes]);
+  const isBookedDay = (d: Date) => bookedDayKeys.has(dayKey(calendarDateOf(d)));
+
+  const hourOptions = useMemo(() => {
+    const hc = product.hourlyConstraints;
+    if (!hc) return [];
+    return Array.from({ length: hc.closeHour - hc.openHour }, (_, i) => hc.openHour + i);
+  }, [product.hourlyConstraints]);
+
+  // Hourly items: start hours on the selected date whose window (plus buffer)
+  // can't take one more unit. Re-evaluated when the date or duration changes.
+  const bookedHours = useMemo(() => {
+    if (!snapshot || !date || product.unit !== "hourly") return new Set<number>();
+    return bookedStartHours(snapshot, calendarDateOf(date), hourOptions, duration, bufferMinutes);
+  }, [snapshot, date, product.unit, hourOptions, duration, bufferMinutes]);
+
+  // A selection that has become unavailable (availability loaded after it was
+  // picked, or the duration changed) is treated as cleared.
+  const selectedDate = date && isBookedDay(date) ? undefined : date;
+  const selectedHour = hour !== undefined && bookedHours.has(hour) ? undefined : hour;
+  const selectedEnd = (() => {
+    if (!selectedDate || !endDate || !snapshot) return endDate;
+    const { startISO, endISO } = fullDayRange(selectedDate, endDate);
+    return isWindowAvailable(snapshot, startISO, endISO, bufferMinutes) ? endDate : undefined;
+  })();
 
   const range = useMemo(() => {
-    if (!date) return null;
+    if (!selectedDate) return null;
     if (product.unit === "full-day") {
-      return {
-        startISO: isoStartOfDay(date),
-        endISO: isoNextDayStart(endDate ?? date),
-      };
+      return fullDayRange(selectedDate, selectedEnd ?? selectedDate);
     }
-    if (hour === undefined) return null;
-    const start = new Date(date);
-    start.setHours(hour, 0, 0, 0);
-    const end = new Date(start);
-    end.setHours(start.getHours() + duration);
-    return { startISO: start.toISOString(), endISO: end.toISOString() };
-  }, [date, endDate, hour, duration, product.unit]);
+    if (selectedHour === undefined) return null;
+    return hourlyWindow(calendarDateOf(selectedDate), selectedHour, duration);
+  }, [selectedDate, selectedEnd, selectedHour, duration, product.unit]);
+
+  /**
+   * A full-day range that spans a booked date is rejected, not trimmed: the
+   * click starts a new range at the clicked day. The whole range is also checked
+   * as one window, the way createReservation sums every overlapping reservation.
+   */
+  function onSelectRange(r: DateRange | undefined, triggerDate: Date) {
+    if (r?.from && r.to && snapshot) {
+      const { startISO, endISO } = fullDayRange(r.from, r.to);
+      if (!isWindowAvailable(snapshot, startISO, endISO, bufferMinutes)) {
+        setDate(isBookedDay(triggerDate) ? undefined : triggerDate);
+        setEndDate(undefined);
+        setRangeNote("That range includes a booked date. Pick dates that are all free.");
+        return;
+      }
+    }
+    setRangeNote(null);
+    setDate(r?.from);
+    setEndDate(r?.to);
+  }
 
   const priceQuote = useMemo(() => {
     if (!range) return null;
@@ -97,49 +225,63 @@ export function BookingWidget({
           {product.unit === "full-day" ? (
             <DayPicker
               mode="range"
-              disabled={{ before: minDate, after: maxDate }}
-              selected={date ? { from: date, to: endDate ?? date } : undefined}
-              onSelect={(r) => {
-                setDate(r?.from);
-                setEndDate(r?.to);
-              }}
+              today={today}
+              excludeDisabled
+              disabled={[{ before: minDate, after: maxDate }, isBookedDay]}
+              modifiers={{ booked: isBookedDay }}
+              modifiersClassNames={{ booked: "rdp-booked [&>button]:line-through [&>button]:opacity-60" }}
+              labels={{ labelDayButton: dayButtonLabel }}
+              selected={
+                selectedDate ? { from: selectedDate, to: selectedEnd ?? selectedDate } : undefined
+              }
+              onSelect={onSelectRange}
             />
           ) : (
             <DayPicker
               mode="single"
+              today={today}
               disabled={{ before: minDate, after: maxDate }}
-              selected={date}
+              selected={selectedDate}
               onSelect={(d) => setDate(d)}
             />
           )}
+          <AvailabilityNote
+            status={availability.status}
+            unit={product.unit}
+            rangeNote={rangeNote}
+          />
         </div>
 
         {product.unit === "hourly" && product.hourlyConstraints && (
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label className="mb-2 block">Start hour</Label>
+              <Label htmlFor="start-hour" className="mb-2 block">
+                Start hour
+              </Label>
               <select
+                id="start-hour"
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                value={hour ?? ""}
+                value={selectedHour ?? ""}
                 onChange={(e) => setHour(e.target.value ? Number(e.target.value) : undefined)}
               >
                 <option value="">Choose…</option>
-                {Array.from(
-                  {
-                    length:
-                      product.hourlyConstraints.closeHour - product.hourlyConstraints.openHour,
-                  },
-                  (_, i) => product.hourlyConstraints!.openHour + i,
-                ).map((h) => (
-                  <option key={h} value={h}>
-                    {format(new Date(2000, 0, 1, h), "h:mm a")}
-                  </option>
-                ))}
+                {hourOptions.map((h) => {
+                  const booked = bookedHours.has(h);
+                  return (
+                    <option key={h} value={h} disabled={booked} aria-disabled={booked || undefined}>
+                      {format(new Date(2000, 0, 1, h), "h:mm a")}
+                      {booked ? " (booked)" : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div>
-              <Label className="mb-2 block">Duration (hours)</Label>
+              <Label htmlFor="duration" className="mb-2 block">
+                Duration (hours)
+              </Label>
               <select
+                id="duration"
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                 value={duration}
                 onChange={(e) => setDuration(Number(e.target.value))}
@@ -269,5 +411,36 @@ export function BookingWidget({
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function AvailabilityNote({
+  status,
+  unit,
+  rangeNote,
+}: {
+  status: AvailabilityState["status"];
+  unit: Product["unit"];
+  rangeNote: string | null;
+}) {
+  return (
+    <div className="mt-2 space-y-1 text-xs text-muted-foreground" aria-live="polite">
+      {status === "loading" && <p>Checking availability…</p>}
+      {status === "error" && (
+        <p>Couldn&apos;t load booked dates. We&apos;ll confirm availability at checkout.</p>
+      )}
+      {status === "ready" && (
+        <p>
+          {unit === "full-day"
+            ? "Struck-through dates are booked and can't be selected."
+            : "Start times marked (booked) are taken for the chosen duration."}
+        </p>
+      )}
+      {rangeNote && (
+        <p role="status" className="text-destructive">
+          {rangeNote}
+        </p>
+      )}
+    </div>
   );
 }

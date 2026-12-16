@@ -187,6 +187,7 @@ flowchart LR
 
   listing --> catalog
   product --> catalog
+  product -- "booked dates and hours" --> availability
   product -- "create, capture" --> checkout
   confirm --> orders
   checkout --> orders
@@ -203,10 +204,11 @@ flowchart LR
 
 The pages are in progress while
 [Issue #4](https://github.com/thedavidhanks/bcc-rentals-frontend/issues/4)
-(the end-to-end UI approval that gates the demo) is open. The
-availability route has no caller in this repository yet: the booking
-widget limits dates to the booking window, and the availability check
-runs at checkout.
+(the end-to-end UI approval that gates the demo) is open. The booking
+widget asks the availability route which dates and hours are already
+booked, so a renter can't pick them. The route returns only the
+booked windows and quantities, never renter details. Checkout still
+re-checks the slot, because the widget's view can be out of date.
 
 ## Processes
 
@@ -229,6 +231,7 @@ sequenceDiagram
   autonumber
   actor R as Renter
   participant W as Booking widget
+  participant AV as Availability route
   participant API as Checkout routes
   participant O as Preflight and fulfill
   participant DB as Neon Postgres
@@ -236,7 +239,12 @@ sequenceDiagram
   participant PP as PayPal
   participant E as Resend
 
-  R->>W: pick dates or a slot, enter contact details, press Pay
+  R->>W: open the product page
+  W->>AV: GET /api/availability over the booking window
+  AV->>DB: reservations overlapping the window
+  AV-->>W: booked windows and quantities, no renter details
+  W->>R: show booked dates and hours, Eastern time
+  R->>W: pick free dates or a slot, enter contact details, press Pay
   W->>API: POST /api/checkout/paypal/create-order
   API->>O: preflight
   O->>DB: load product and prices, check the slot is free
@@ -259,7 +267,7 @@ sequenceDiagram
 ### PayPal webhook fulfils a booking (complete)
 
 PayPal also reports each capture by webhook, so a booking completes
-even if the renter's browser closes before step 10 above. Whichever of
+even if the renter's browser closes before step 15 above. Whichever of
 the capture route and the webhook reaches fulfill first does the work;
 the other finds the order already confirmed or the lock taken.
 
