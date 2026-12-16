@@ -151,8 +151,7 @@ Copy `.env.local.example` to `.env.local`. All vars are validated at boot via `l
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | `NEXT_PUBLIC_SITE_URL`                                | Public site URL — used in payment redirects.                                           |
 | `PAYPAL_ENV`                                          | `sandbox` or `live`.                                                                   |
-| `PAYPAL_CLIENT_ID` / `_CLIENT_SECRET` / `_WEBHOOK_ID` | PayPal server config.                                                                  |
-| `NEXT_PUBLIC_PAYPAL_CLIENT_ID`                        | PayPal client SDK config.                                                              |
+| `PAYPAL_CLIENT_ID` / `_CLIENT_SECRET` / `_WEBHOOK_ID` | PayPal config. The client ID also reaches the browser SDK at request time.             |
 | `RESEND_API_KEY`                                      | Resend API key.                                                                        |
 | `EMAIL_FROM`                                          | From address (must be a verified Resend domain).                                       |
 | `STAFF_NOTIFICATION_EMAIL`                            | Recipient for new-reservation staff notifications (e.g. `reservations@bachmancc.org`). |

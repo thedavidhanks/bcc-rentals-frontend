@@ -20,7 +20,17 @@ function isoNextDayStart(d: Date): string {
   return startOfDay(addDays(d, 1)).toISOString();
 }
 
-export function BookingWidget({ product }: { product: Product }) {
+export function BookingWidget({
+  product,
+  paypalClientId,
+}: {
+  product: Product;
+  /**
+   * Public PayPal client ID, read from server env at request time by the page
+   * (Issue #29). Never pass PAYPAL_CLIENT_SECRET or any other secret here.
+   */
+  paypalClientId: string;
+}) {
   const today = startOfDay(new Date());
   const minDate = addHours(today, product.bookingWindow.minLeadHours);
   const maxDate = addDays(today, product.bookingWindow.maxAdvanceDays);
@@ -212,7 +222,7 @@ export function BookingWidget({ product }: { product: Product }) {
           {ready && (
             <PayPalScriptProvider
               options={{
-                clientId: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? "",
+                clientId: paypalClientId,
                 currency: "USD",
                 intent: "capture",
                 components: "buttons,funding-eligibility",

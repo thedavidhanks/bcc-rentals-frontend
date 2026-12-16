@@ -58,7 +58,7 @@ val() { dotenv_get "$1" "$ENV_FILE"; }
 # Stored in Secret Manager — NEVER printed.
 SECRETS=(PAYPAL_CLIENT_SECRET RESEND_API_KEY UPSTASH_REDIS_REST_TOKEN DATABASE_URL)
 # Plain config passed to --set-env-vars (non-secret; printed for review).
-PLAIN=(PAYPAL_ENV PAYPAL_CLIENT_ID PAYPAL_WEBHOOK_ID NEXT_PUBLIC_PAYPAL_CLIENT_ID EMAIL_FROM STAFF_NOTIFICATION_EMAIL UPSTASH_REDIS_REST_URL)
+PLAIN=(PAYPAL_ENV PAYPAL_CLIENT_ID PAYPAL_WEBHOOK_ID EMAIL_FROM STAFF_NOTIFICATION_EMAIL UPSTASH_REDIS_REST_URL)
 
 # ---------------------------------------------------------------------------
 # Pre-flight: parse + validate everything before touching gcloud.

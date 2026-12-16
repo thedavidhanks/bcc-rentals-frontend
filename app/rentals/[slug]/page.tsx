@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { env } from "@/lib/env";
 import { getProduct } from "@/lib/products/repository";
 import { formatCents } from "@/lib/products/pricing";
 import { BookingWidget } from "./BookingWidget";
@@ -31,7 +32,10 @@ export default async function ProductPage({
           ))}
         </ul>
       </section>
-      <BookingWidget product={product} />
+      {/* The PayPal client ID is public by design (it appears in the SDK URL).
+          Reading it here at request time, not via a build-inlined NEXT_PUBLIC_*
+          var, means the Docker build needs no env (Issue #29). */}
+      <BookingWidget product={product} paypalClientId={env.PAYPAL_CLIENT_ID} />
     </div>
   );
 }

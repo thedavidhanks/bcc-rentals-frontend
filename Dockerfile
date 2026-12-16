@@ -20,11 +20,9 @@ COPY . .
 ENV SKIP_ENV_VALIDATION=1
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# NEXT_PUBLIC_PAYPAL_CLIENT_ID is read client-side (BookingWidget) and inlined
-# into the browser bundle at build time, so it must be the REAL value here, not
-# just a Cloud Run runtime env var. Pass it via --build-arg.
-ARG NEXT_PUBLIC_PAYPAL_CLIENT_ID
-ENV NEXT_PUBLIC_PAYPAL_CLIENT_ID=${NEXT_PUBLIC_PAYPAL_CLIENT_ID}
+# No build args needed: the PayPal client ID reaches the browser as a prop the
+# server page reads from runtime env (Issue #29), not a build-inlined
+# NEXT_PUBLIC_* var.
 
 RUN npm run build
 
