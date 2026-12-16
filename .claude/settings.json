@@ -26,9 +26,7 @@
       "Bash(npm run test:*)",
       "mcp__duckduckgo__web-search"
     ],
-    "deny": [
-      "WebSearch"
-    ]
+    "deny": ["WebSearch"]
   },
   "model": "opus",
   "extraKnownMarketplaces": {

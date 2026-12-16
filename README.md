@@ -53,7 +53,7 @@ Set up the agent **once per host** (substitute your own key filename for `id_ed2
 
 **Windows**
 
-1. Enable the OpenSSH agent service — **elevated** PowerShell (*Run as Administrator*):
+1. Enable the OpenSSH agent service — **elevated** PowerShell (_Run as Administrator_):
    ```powershell
    Get-Service ssh-agent | Set-Service -StartupType Automatic
    Start-Service ssh-agent
@@ -86,15 +86,60 @@ ssh -T git@github.com   # → "Hi <username>! You've successfully authenticated"
 
 The host agent persists your key across reboots, so this is a one-time setup — it works automatically after every container rebuild, and for any other Dev Container you open on the same host. (A plain `docker run` outside VS Code does not get the forwarded agent.)
 
-### Claude Code + Vertex auth (one-time, per container rebuild)
+### Google logins: Claude Code on Vertex AI and GCP — `npm run gcp:logins`
 
-The project's `.claude/settings.json` configures Claude Code to use Vertex AI (`CLAUDE_CODE_USE_VERTEX=1`, project `rice-tti-pocs`). Before `claude` works end-to-end, run inside the container:
+The project's `.claude/settings.json` configures Claude Code to use Vertex AI (`CLAUDE_CODE_USE_VERTEX=1`, project `rice-tti-pocs`). This project needs two Google credentials, and [scripts/gcp/refresh-gcp-logins.sh](scripts/gcp/refresh-gcp-logins.sh) renews both of them while keeping both:
+
+| File in `/home/node/.config/gcloud` | Sign in as | Used for |
+| --- | --- | --- |
+| `application_default_credentials.json` | `GCP_VERTEX_ACCOUNT` | Claude Code on Vertex AI (`rice-tti-pocs`) |
+| `bcc-admin-adc.json` | `GCP_RENTALS_ACCOUNT` | `GOOGLE_APPLICATION_CREDENTIALS` in `.env.local`. The credential impersonates `firebase-adminsdk-fbsvc@bcc-admin-staging`. |
+
+The script reads both account emails from `GCP_RENTALS_ACCOUNT` and `GCP_VERTEX_ACCOUNT` in `.env.local` (an exported environment variable takes precedence). It exits before changing anything if either is missing.
+
+Run the script on first setup and again whenever either credential expires. A typical symptom of expiry is Claude Code failing to reach Vertex AI.
+
+**You always run this script yourself.** gcloud in the container cannot open a browser. Instead, each sign-in prints a URL and waits for you to paste a verification code into the terminal. An agent's shell has no terminal input, so agents give you the command rather than running it. Open a VS Code terminal inside the container and run:
 
 ```bash
-gcloud auth application-default login
+cd /workspaces/bcc-rentals-frontend
+npm run gcp:logins
 ```
 
-Follow the printed URL, sign in with a Google account that has access to the `rice-tti-pocs` Vertex project, and paste the verification code back. Application Default Credentials persist in the container's home volume, so you only need to repeat this after a container rebuild.
+`npm run` needs this repo's `package.json`, so run it from the project root. From any other folder, run `bash /workspaces/bcc-rentals-frontend/scripts/gcp/refresh-gcp-logins.sh` instead.
+
+The script runs four steps:
+
+1. It backs up `application_default_credentials.json` to a timestamped `.bak` file.
+2. It shows a banner that says **sign in as** the account in `GCP_RENTALS_ACCOUNT`, and waits for Enter. gcloud then prints a sign-in URL. Open the URL in your browser and sign in as the account in `GCP_RENTALS_ACCOUNT`. If the browser is already signed in to another Google account, choose "Use another account". Copy the verification code that the page shows, and paste it into the terminal.
+3. It moves the new credential to `bcc-admin-adc.json`. The previous admin credential is kept as `bcc-admin-adc.json.bak`.
+4. It shows a banner that says **sign in as** the account in `GCP_VERTEX_ACCOUNT`, and waits for Enter. Repeat the URL and verification-code steps, this time as the account in `GCP_VERTEX_ACCOUNT`. This credential stays as the default ADC.
+
+A successful run ends with `Done.` followed by the paths of both credential files. The script checks the account after each sign-in. If you pick the wrong account, it restores the backed-up default ADC, stops, and tells you what to rerun.
+
+**Each devcontainer needs its own login.** This devcontainer keeps its gcloud config in its own named Docker volume, which survives container rebuilds. The `bcc-rentals-admin` devcontainer uses a separate volume, so a login in one container does not renew the other. Run the script in each container that needs it.
+
+#### For the Claude Code agent in this devcontainer
+
+Never run `npm run gcp:logins` yourself. gcloud in this container waits for a verification code typed into the terminal, and your shell has no terminal input. When Dave asks you to renew the Google logins, or when a command fails with an expired Google credential (for example `invalid_grant` or `Reauthentication is needed`), give Dave the command instead:
+
+1. Give Dave these commands to run in a VS Code terminal inside this container:
+
+   ```bash
+   cd /workspaces/bcc-rentals-frontend
+   npm run gcp:logins
+   ```
+
+2. Tell Dave the order of the two sign-ins. He signs in as the account in `GCP_RENTALS_ACCOUNT` first and as the account in `GCP_VERTEX_ACCOUNT` second. For each sign-in, he opens the printed URL, signs in, and pastes the verification code back into the terminal.
+3. Tell Dave that a successful run ends with `Done.` followed by the paths of both credential files.
+4. If Dave pastes an error from the script, explain it. Each error message names the step that failed and what to rerun. The script has already restored the previous default ADC.
+
+Handle these special cases:
+
+- **The other project:** these commands renew only this container's credentials. If the `bcc-rentals-admin` container also needs a login, remind Dave to run the script there too.
+- **Never print the credential files.** Do not `cat` or otherwise display `application_default_credentials.json`, `bcc-admin-adc.json`, or their `.bak` copies.
+
+The same script lives in `bcc-rentals-admin`, and the two copies must stay identical. Edit both copies together.
 
 ## Environment variables
 
@@ -102,18 +147,20 @@ Copy `.env.local.example` to `.env.local`. All vars are validated at boot via `l
 
 `.env.local` uses dotenv syntax: inline `# comments`, quoted values, and `$VAR` / `${VAR}` references (e.g. `DATABASE_URL="$DATABASE_URL_DEV"`) are all supported, and [scripts/deploy/set-staging-env.sh](scripts/deploy/set-staging-env.sh) parses the file the same way when pushing it to Cloud Run. Run `bash scripts/deploy/set-staging-env.sh --check` to validate it without touching GCP.
 
-| Var | Purpose |
-| --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | Public site URL — used in payment redirects. |
-| `PAYPAL_ENV` | `sandbox` or `live`. |
-| `PAYPAL_CLIENT_ID` / `_CLIENT_SECRET` / `_WEBHOOK_ID` | PayPal server config. |
-| `NEXT_PUBLIC_PAYPAL_CLIENT_ID` | PayPal client SDK config. |
-| `RESEND_API_KEY` | Resend API key. |
-| `EMAIL_FROM` | From address (must be a verified Resend domain). |
-| `STAFF_NOTIFICATION_EMAIL` | Recipient for new-reservation staff notifications (e.g. `reservations@bachmancc.org`). |
-| `UPSTASH_REDIS_REST_URL` / `_TOKEN` | Upstash REST credentials. |
-| `DATABASE_URL` | Neon Postgres runtime (pooled) connection — scheduler system of record. |
-| `DATABASE_URL_DEV` | Neon dev-branch direct endpoint; used by `npm run db:apply` for DDL (tooling only). |
+| Var                                                   | Purpose                                                                                |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SITE_URL`                                | Public site URL — used in payment redirects.                                           |
+| `PAYPAL_ENV`                                          | `sandbox` or `live`.                                                                   |
+| `PAYPAL_CLIENT_ID` / `_CLIENT_SECRET` / `_WEBHOOK_ID` | PayPal server config.                                                                  |
+| `NEXT_PUBLIC_PAYPAL_CLIENT_ID`                        | PayPal client SDK config.                                                              |
+| `RESEND_API_KEY`                                      | Resend API key.                                                                        |
+| `EMAIL_FROM`                                          | From address (must be a verified Resend domain).                                       |
+| `STAFF_NOTIFICATION_EMAIL`                            | Recipient for new-reservation staff notifications (e.g. `reservations@bachmancc.org`). |
+| `UPSTASH_REDIS_REST_URL` / `_TOKEN`                   | Upstash REST credentials.                                                              |
+| `DATABASE_URL`                                        | Neon Postgres runtime (pooled) connection — scheduler system of record.                |
+| `DATABASE_URL_DEV`                                    | Neon dev-branch direct endpoint; used by `npm run db:apply` for DDL (tooling only).    |
+| `GCP_RENTALS_ACCOUNT`                                 | Google account for the admin ADC (`bcc-admin-adc.json`). Used only by `npm run gcp:logins`; not needed on Cloud Run. |
+| `GCP_VERTEX_ACCOUNT`                                  | Google account for the default ADC (Claude Code on Vertex AI). Used only by `npm run gcp:logins`; not needed on Cloud Run. |
 
 ## Local end-to-end testing
 
@@ -126,6 +173,7 @@ Copy `.env.local.example` to `.env.local`. All vars are validated at boot via `l
 2. **Database**: point `DATABASE_URL`/`DATABASE_URL_DEV` at your Neon branches and run the `db:apply` + `db:seed` scripts (see prerequisites). Bookings are written to the `reservations` table.
 
 ### Smoke checklist
+
 - Picking a date shows availability that respects existing reservations (`/api/availability`).
 - PayPal payment (PayPal / Venmo / guest card) → webhook fires → reservation row written to Neon → confirmation + staff emails arrive → success page renders.
 - Two browsers attempting the same slot → second one gets a clean error and an automatic refund.

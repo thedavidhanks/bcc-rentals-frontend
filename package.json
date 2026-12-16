@@ -13,7 +13,8 @@
     "db:apply": "node --env-file=.env.local scripts/db/apply-schema.mjs",
     "db:apply:prod": "node --env-file=.env.local scripts/db/apply-schema.mjs --prod",
     "db:seed": "node --env-file=.env.local scripts/db/seed-products.mjs",
-    "db:seed:prod": "node --env-file=.env.local scripts/db/seed-products.mjs --prod"
+    "db:seed:prod": "node --env-file=.env.local scripts/db/seed-products.mjs --prod",
+    "gcp:logins": "bash scripts/gcp/refresh-gcp-logins.sh"
   },
   "dependencies": {
     "@paypal/react-paypal-js": "^9.1.1",
