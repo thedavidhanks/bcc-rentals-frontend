@@ -35,6 +35,7 @@ npm run typecheck  # tsc --noEmit
 npm run lint       # next lint
 npm run test       # vitest run
 npm run test:watch # vitest in watch mode
+npm run docs:check-diagrams # parse every Mermaid block under docs/ (fails on a broken diagram)
 npm run gcp:logins # renew both Google logins (GCP_RENTALS_ACCOUNT, then GCP_VERTEX_ACCOUNT); see below
 ```
 

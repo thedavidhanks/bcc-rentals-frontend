@@ -21,6 +21,8 @@ of secrets only — never values.
 - **Board fields:** Status (Backlog, Ready, In progress, In review, Blocked, Done), Priority (High, Medium, Low), Size (XS–XL), Owner (code-writer, test-engineer, graphic-designer, human)
 - **Roadmap:** docs/roadmap.md
 - **Spec:** docs/ARCHITECTURE_PLAN_B.md (architecture and rationale); docs/EXECUTION_PLAN.md holds architecture plus the archive of pre-tracker work
+- **Architecture page:** docs/architecture.md
+- **Diagram check:** `npm run docs:check-diagrams` (parses every Mermaid block under `docs/` with Mermaid's parser under jsdom; the Mermaid CLI can't start Chromium in the dev container)
 - **Critical path:** Block D (demo gate: N3.5, D3, D4) outranks everything, then Block G (go-live). Block 4 items are decisions BCC must make, so they're for the developer to chase rather than for an agent.
 
 ## Checks
