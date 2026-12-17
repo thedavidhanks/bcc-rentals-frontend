@@ -133,6 +133,91 @@ describe("BookingWidget", () => {
     expect(providerOptionsCalls).toHaveLength(0);
   });
 
+  describe("phone field (Issue #33)", () => {
+    const phone = () => screen.getByLabelText("Phone") as HTMLInputElement;
+
+    /** Types one character at a time, the way a renter would. */
+    function typeInto(input: HTMLInputElement, chars: string) {
+      for (const ch of chars) {
+        fireEvent.change(input, { target: { value: input.value + ch } });
+      }
+    }
+
+    it("formats the number progressively as the renter types", () => {
+      render(<BookingWidget product={makeProduct()} paypalClientId={TEST_CLIENT_ID} />);
+
+      typeInto(phone(), "423");
+      expect(phone().value).toBe("(423) ");
+      typeInto(phone(), "122");
+      expect(phone().value).toBe("(423) 122-");
+      typeInto(phone(), "4567");
+      expect(phone().value).toBe("(423) 122-4567");
+    });
+
+    it("formats a paste with a +1 country code and ignores extra digits", () => {
+      render(<BookingWidget product={makeProduct()} paypalClientId={TEST_CLIENT_ID} />);
+
+      fireEvent.change(phone(), { target: { value: "+1 (423) 122-4567" } });
+      expect(phone().value).toBe("(423) 122-4567");
+      fireEvent.change(phone(), { target: { value: "(423) 122-45678" } });
+      expect(phone().value).toBe("(423) 122-4567");
+    });
+
+    it("lets backspace move past the space and dash separators", () => {
+      render(<BookingWidget product={makeProduct()} paypalClientId={TEST_CLIENT_ID} />);
+
+      fireEvent.change(phone(), { target: { value: "423122" } });
+      expect(phone().value).toBe("(423) 122-");
+      fireEvent.change(phone(), { target: { value: "(423) 122" } });
+      expect(phone().value).toBe("(423) 12");
+
+      fireEvent.change(phone(), { target: { value: "423" } });
+      expect(phone().value).toBe("(423) ");
+      fireEvent.change(phone(), { target: { value: "(423)" } });
+      expect(phone().value).toBe("(42");
+    });
+
+    it("has the phone keypad and autofill attributes", () => {
+      render(<BookingWidget product={makeProduct()} paypalClientId={TEST_CLIENT_ID} />);
+
+      expect(phone()).toHaveAttribute("type", "tel");
+      expect(phone()).toHaveAttribute("inputmode", "tel");
+      expect(phone()).toHaveAttribute("autocomplete", "tel");
+      expect(phone()).toHaveAttribute("placeholder", "(555) 010-0100");
+    });
+
+    it("keeps payment disabled at 9 digits and enables it at 10", () => {
+      render(<BookingWidget product={makeProduct()} paypalClientId={TEST_CLIENT_ID} />);
+
+      pickToday();
+      fillCustomer();
+      fireEvent.change(phone(), { target: { value: "423122456" } });
+      expect(phone().value).toBe("(423) 122-456");
+      expect(screen.queryByTestId("paypal-provider")).not.toBeInTheDocument();
+
+      fireEvent.change(phone(), { target: { value: "4231224567" } });
+      expect(phone().value).toBe("(423) 122-4567");
+      expect(screen.getByTestId("paypal-provider")).toBeInTheDocument();
+    });
+
+    it("announces an inline error via aria-describedby until the number is complete", () => {
+      render(<BookingWidget product={makeProduct()} paypalClientId={TEST_CLIENT_ID} />);
+
+      // Empty field: no error yet.
+      expect(phone()).not.toHaveAttribute("aria-invalid");
+      expect(phone()).not.toHaveAttribute("aria-describedby");
+
+      fireEvent.change(phone(), { target: { value: "42312" } });
+      expect(phone()).toHaveAttribute("aria-invalid", "true");
+      expect(phone()).toHaveAccessibleDescription("Enter a 10-digit US phone number.");
+
+      fireEvent.change(phone(), { target: { value: "4231224567" } });
+      expect(phone()).not.toHaveAttribute("aria-invalid");
+      expect(phone()).not.toHaveAttribute("aria-describedby");
+      expect(screen.queryByText("Enter a 10-digit US phone number.")).not.toBeInTheDocument();
+    });
+  });
+
   it("does not import the server-only env module (server-only boundary, Issue #29)", () => {
     const source = readFileSync(
       path.join(__dirname, "BookingWidget.tsx"),
