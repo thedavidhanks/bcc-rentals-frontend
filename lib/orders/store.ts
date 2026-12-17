@@ -1,14 +1,23 @@
 import "server-only";
 import { z } from "zod";
 import { redis } from "@/lib/redis";
+import { usPhoneSchema } from "@/lib/phone";
 
 export const customerSchema = z.object({
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   email: z.email(),
-  phone: z.string().min(7),
+  phone: usPhoneSchema,
 });
 export type Customer = z.infer<typeof customerSchema>;
+
+/**
+ * Customer as read back from Redis. New orders always pass `customerSchema`
+ * (validated at create-order), but an order written before Issue #33 may hold
+ * an unformatted phone; reading it must not throw, or fulfill and the
+ * confirmation page would break for that order until its TTL expires.
+ */
+const storedCustomerSchema = customerSchema.extend({ phone: z.string().min(1) });
 
 export const orderSchema = z.object({
   id: z.string().uuid(),
@@ -17,7 +26,7 @@ export const orderSchema = z.object({
   startISO: z.string(),
   endISO: z.string(),
   totalCents: z.number().int().nonnegative(),
-  customer: customerSchema,
+  customer: storedCustomerSchema,
   paymentProvider: z.enum(["paypal"]).nullable(),
   paymentRef: z.string().nullable(),
   reservationRef: z.string().nullable(),

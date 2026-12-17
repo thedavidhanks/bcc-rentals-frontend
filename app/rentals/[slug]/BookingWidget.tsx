@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { quote, formatCents, PricingError } from "@/lib/products/pricing";
 import type { Product } from "@/lib/products/types";
+import { isCompleteUSPhone, nextPhoneValue, phoneDigits } from "@/lib/phone";
 import {
   addCalendarDays,
   bccCalendarDate,
@@ -208,7 +209,9 @@ export function BookingWidget({
     customer.firstName.trim() &&
     customer.lastName.trim() &&
     emailValid &&
-    customer.phone.trim().length >= 7;
+    isCompleteUSPhone(customer.phone);
+  // Typed something, but not yet a full 10-digit number.
+  const phoneIncomplete = phoneDigits(customer.phone).length > 0 && !isCompleteUSPhone(customer.phone);
 
   const ready = range && priceQuote && "totalCents" in priceQuote && customerComplete;
 
@@ -331,9 +334,21 @@ export function BookingWidget({
             <Input
               id="phone"
               type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="(555) 010-0100"
               value={customer.phone}
-              onChange={(e) => setCustomer({ ...customer, phone: e.target.value })}
+              aria-invalid={phoneIncomplete || undefined}
+              aria-describedby={phoneIncomplete ? "phone-error" : undefined}
+              onChange={(e) =>
+                setCustomer({ ...customer, phone: nextPhoneValue(customer.phone, e.target.value) })
+              }
             />
+            {phoneIncomplete && (
+              <p id="phone-error" className="mt-1 text-xs text-destructive">
+                Enter a 10-digit US phone number.
+              </p>
+            )}
           </div>
         </div>
 
