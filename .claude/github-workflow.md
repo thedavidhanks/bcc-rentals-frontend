@@ -56,7 +56,7 @@ npm run test
 
 | Environment | Read-only command that shows what is running | Commit stamp |
 |---|---|---|
-| Staging | `gcloud run services describe bcc-rentals --project bcc-storefront-staging --region us-east1 --format 'value(status.url,status.latestReadyRevisionName)'` | none yet (deploy with `--labels commit-sha=$(git rev-parse --short HEAD)`) |
+| Staging | `gcloud run services describe bcc-rentals --project bcc-storefront-staging --region us-east1 --format 'value(status.url,status.latestReadyRevisionName)'` | `commit-sha` label. The CI `deploy` job sets it on each merge to `main`, once the [one-time setup](../docs/DEPLOY_CLOUD_RUN.md#one-time-setup) is done. A manual deploy passes `--labels commit-sha=$(git rev-parse --short=7 HEAD)`. Read it with `--format 'value(metadata.labels.commit-sha)'` |
 | Production | none yet; `rentals.bachmancc.org` is not mapped (Block G) | — |
 
 - **Access:** staging is public via `--no-invoker-iam-check` (the org policy blocks an `allUsers` binding). It talks to PayPal **sandbox** and writes the Neon **dev** branch (since 2026-11-27, `DATABASE_URL` secret version 3 in Secret Manager), so bookings made there are test data and don't appear in prod.

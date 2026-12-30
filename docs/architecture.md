@@ -130,7 +130,7 @@ flowchart TB
 
   subgraph github["GitHub"]
     ci["CI workflow<br/><i>lint, typecheck, test, build on every PR</i>"]:::complete
-    deploy["Deploy job<br/><i>main to Cloud Run</i>"]:::planned
+    deploy["Deploy job<br/><i>main to Cloud Run</i>"]:::inprogress
   end
 
   paypal["PayPal"]:::external
@@ -150,7 +150,7 @@ flowchart TB
   production -. "orders, locks, dedup" .-> redis
   production -. "live payments" .-> paypal
   admin -- "edits catalog, reads and writes reservations" --> db
-  deploy -. "deploys" .-> staging
+  deploy -- "deploys" --> staging
   deploy -. "deploys" .-> production
   monitor -. "checks" .-> domain
 ```
@@ -334,9 +334,11 @@ sequenceDiagram
 
 ### A change reaches the site (in progress)
 
-CI checks every pull request today; deploying is still a person running
-`gcloud run deploy`. Automatic deploys from `main` are planned in
-[Issue #1](https://github.com/thedavidhanks/bcc-rentals-frontend/issues/1).
+CI checks every pull request. After a merge to `main`, a deploy job in
+the same workflow deploys that commit to staging. The job fails until a
+person finishes the [one-time setup](./DEPLOY_CLOUD_RUN.md#one-time-setup).
+[Issue #36](https://github.com/thedavidhanks/bcc-rentals-frontend/issues/36)
+tracks that setup.
 
 ```mermaid
 sequenceDiagram
@@ -350,8 +352,9 @@ sequenceDiagram
   GH->>CI: run lint, typecheck, test, build
   CI-->>GH: pass or fail, required to merge
   D->>GH: merge
-  D->>CR: gcloud run deploy --source . (by hand today)
-  Note over GH,CR: planned: a deploy job runs after a push to main passes CI
+  GH->>CI: run the same checks on main
+  CI->>CR: deploy job: gcloud run deploy --source .
+  CI->>CR: check the revision label and that the site answers
 ```
 
 ### Go-live on rentals.bachmancc.org (planned)
