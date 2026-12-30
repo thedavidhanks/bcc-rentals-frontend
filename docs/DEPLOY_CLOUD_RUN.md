@@ -91,8 +91,10 @@ terminal.
 
 2. Check the service accounts. The first command shows the runtime service
    account. The second command shows the Cloud Build service account. This
-   runbook expects both to be `$RUNTIME_SA`. If either one differs, use the
-   account that the command prints in step 6 or step 7.
+   runbook expects both to be `$RUNTIME_SA`. If the runtime account differs, put
+   its email in place of `$RUNTIME_SA` in step 6. If the build account differs,
+   put its email in place of `$RUNTIME_SA` in step 7. The second command prints
+   a full resource name, and the email is the part after the last `/`.
 
    ```bash
    gcloud run services describe bcc-rentals --project $PROJECT_ID --region $REGION --format 'value(spec.template.spec.serviceAccountName)'
@@ -164,11 +166,13 @@ terminal.
 12. Wait a few minutes for the IAM grants to take effect. Then merge the pull
     request. If it is already merged, re-run the failed `deploy` job of the
     newest run on `main`.
-13. Check the result. The command prints the latest ready revision and the short
-    SHA of the merge commit.
+13. Check the result. The first command prints the latest ready revision. The
+    second command prints that revision's commit label, which should be the
+    short SHA of the merge commit.
 
     ```bash
-    gcloud run services describe bcc-rentals --project $PROJECT_ID --region $REGION --format 'value(status.latestReadyRevisionName,metadata.labels.commit-sha)'
+    REVISION=$(gcloud run services describe bcc-rentals --project $PROJECT_ID --region $REGION --format 'value(status.latestReadyRevisionName)')
+    gcloud run revisions describe $REVISION --project $PROJECT_ID --region $REGION --format 'value(metadata.labels.commit-sha)'
     ```
 
     Then open the staging URL. Check that a product page renders and that the
