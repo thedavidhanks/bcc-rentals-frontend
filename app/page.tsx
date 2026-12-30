@@ -3,8 +3,18 @@ import { CatalogBrowser } from "@/components/CatalogBrowser";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  const [products, categories] = await Promise.all([listProducts(), listCategories()]);
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string | string[] }>;
+}) {
+  const [{ category }, products, categories] = await Promise.all([
+    searchParams,
+    listProducts(),
+    listCategories(),
+  ]);
+  // A repeated param arrives as an array; the first wins, as in URLSearchParams.get.
+  const initialCategory = Array.isArray(category) ? category[0] : category;
   return (
     <div className="space-y-8">
       <section className="space-y-2">
@@ -14,7 +24,11 @@ export default async function Home() {
         </p>
       </section>
 
-      <CatalogBrowser products={products} categories={categories} />
+      <CatalogBrowser
+        products={products}
+        categories={categories}
+        initialCategory={initialCategory}
+      />
     </div>
   );
 }
