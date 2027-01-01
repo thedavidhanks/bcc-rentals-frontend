@@ -5,7 +5,7 @@
     "ANTHROPIC_VERTEX_PROJECT_ID": "rice-tti-pocs",
     "CLOUD_ML_REGION": "global",
     "ANTHROPIC_DEFAULT_MODEL": "claude-5",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-5"
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "claude-opus-5-6"
   },
   "permissions": {
     "allow": [

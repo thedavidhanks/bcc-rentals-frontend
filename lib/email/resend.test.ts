@@ -3,18 +3,18 @@ import type { Order } from "@/lib/orders/store";
 import type { Product } from "@/lib/products/types";
 
 const send = vi.fn();
+const mockEnv = vi.hoisted(() => ({
+  RESEND_API_KEY: "re_test",
+  EMAIL_FROM: "BCC <rentals@example.com>",
+  STAFF_NOTIFICATION_EMAIL: "staff@example.com",
+  PAYPAL_ENV: "live" as "sandbox" | "live",
+}));
 vi.mock("resend", () => ({
   Resend: class {
     emails = { send };
   },
 }));
-vi.mock("@/lib/env", () => ({
-  env: {
-    RESEND_API_KEY: "re_test",
-    EMAIL_FROM: "BCC <rentals@example.com>",
-    STAFF_NOTIFICATION_EMAIL: "staff@example.com",
-  },
-}));
+vi.mock("@/lib/env", () => ({ env: mockEnv }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() } }));
 
 import { sendBookingConfirmation, sendStaffNotification } from "./resend";
@@ -38,6 +38,7 @@ const order: Order = {
 const product = { slug: "pavilion", name: "Pavilion", unit: "hourly" } as Product;
 
 beforeEach(() => {
+  mockEnv.PAYPAL_ENV = "live";
   send.mockReset();
   send.mockResolvedValue({ data: { id: "email-1" }, error: null });
 });
@@ -81,5 +82,51 @@ describe("sendBookingConfirmation", () => {
     expect(msg.html).toContain("Friday, July 3, 2026 at 9:00 PM Eastern Daylight Time");
     expect(msg.html).toContain("Friday, July 3, 2026 at 11:00 PM Eastern Daylight Time");
     expect(msg.text).toBeUndefined();
+  });
+});
+
+describe("test environment marker", () => {
+  const footer = "It is not a real reservation and no payment was taken.";
+  const emails = [
+    {
+      name: "renter confirmation",
+      sendEmail: sendBookingConfirmation,
+      subject: "Your BCC rental is confirmed — Pavilion",
+      headline: "Your rental is confirmed",
+    },
+    {
+      name: "staff notification",
+      sendEmail: sendStaffNotification,
+      subject: "New rental: Pavilion — Jane Example",
+      headline: "New reservation — Pavilion",
+    },
+  ];
+
+  describe.each(emails)("$name", ({ sendEmail, subject, headline }) => {
+    it("marks the subject, headline and end of body when PayPal is sandbox", async () => {
+      mockEnv.PAYPAL_ENV = "sandbox";
+      await sendEmail({ order, product, referenceNumber: "RES-1" });
+      const msg = send.mock.calls[0][0];
+      expect(msg.subject).toBe(`[TEST] ${subject}`);
+      expect(msg.html).toContain(`>TEST — ${headline}</h1>`);
+      expect(msg.html).toMatch(/no payment was taken\.<\/strong><\/div>\s*<\/body>\s*<\/html>$/);
+    });
+
+    it("adds no marker when PayPal is live", async () => {
+      await sendEmail({ order, product, referenceNumber: "RES-1" });
+      const msg = send.mock.calls[0][0];
+      expect(msg.subject).toBe(subject);
+      expect(msg.html).toContain(`>${headline}</h1>`);
+      expect(msg.html).not.toContain("TEST");
+      expect(msg.html).not.toContain(footer);
+    });
+  });
+
+  it("keeps the renter's address footer ahead of the test footer", async () => {
+    mockEnv.PAYPAL_ENV = "sandbox";
+    await sendBookingConfirmation({ order, product, referenceNumber: "RES-1" });
+    const { html } = send.mock.calls[0][0];
+    expect(html).toContain("Bachman Community Center · Walden, TN");
+    expect(html.indexOf("Walden, TN")).toBeLessThan(html.indexOf(footer));
   });
 });

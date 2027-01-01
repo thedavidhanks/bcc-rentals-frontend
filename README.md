@@ -161,6 +161,8 @@ Copy `.env.local.example` to `.env.local`. All vars are validated at boot via `l
 | `GCP_RENTALS_ACCOUNT`                                 | Google account for the admin ADC (`bcc-admin-adc.json`). Used only by `npm run gcp:logins`; not needed on Cloud Run. |
 | `GCP_VERTEX_ACCOUNT`                                  | Google account for the default ADC (Claude Code on Vertex AI). Used only by `npm run gcp:logins`; not needed on Cloud Run. |
 
+The developer follows [docs/CREDENTIAL_ROTATION.md](docs/CREDENTIAL_ROTATION.md) to rotate the PayPal, Resend and Neon credentials.
+
 ## Local end-to-end testing
 
 1. **PayPal sandbox**: create sandbox business + buyer accounts in the PayPal developer dashboard, set `PAYPAL_ENV=sandbox`. Sandbox card payments use PayPal's guest card fields (no separate card processor). Expose `localhost:3000` with a **reserved** ngrok domain so the webhook URL survives restarts: sign up at https://ngrok.com → **Domains** → reserve a free `*.ngrok-free.dev` subdomain, then run
@@ -199,6 +201,13 @@ The app is containerized (`output: 'standalone'`) and deployed to Cloud Run — 
 - Set every env var (above) as Cloud Run service config; keep secrets in Secret Manager.
 - Custom domain: `rentals.bachmancc.org` via Cloud Run domain mapping.
 - Register the production webhook URL in the PayPal dashboard against the Cloud Run HTTPS URL.
+
+## Runbooks
+
+Staff and developers follow these written procedures when something goes wrong.
+
+1. [A customer paid but got no confirmation](docs/runbooks/paid-no-confirmation.md)
+2. [Neon database incident](docs/runbooks/neon-incident.md)
 
 ## Adding a new rental product
 
