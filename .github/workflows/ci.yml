@@ -6,11 +6,21 @@ on:
   push:
     branches: [main]
 
-# Cancel superseded runs when new commits land on the same PR/branch so we don't
-# burn minutes re-checking stale pushes.
+# A newer commit on a pull request cancels the older run. A push to main never
+# cancels a run that has already started, because that run may be deploying.
+#
+# GitHub keeps at most one running and one pending run per group. Two quick
+# merges therefore queue: the second run waits for the first run to finish,
+# including its deploy. A third merge that arrives while the second run is still
+# pending replaces the second run, and GitHub marks the second run "cancelled".
+# The third commit contains the second, so the newest code still deploys. The
+# second commit gets no checks or deploy of its own.
+#
+# Keep main in one group. A group per run would let an older commit finish its
+# checks last and deploy over a newer one.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +29,7 @@ jobs:
   ci:
     name: ci
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -52,3 +63,101 @@ jobs:
         run: npm run build
         env:
           SKIP_ENV_VALIDATION: "1"
+
+  # The deploy job lives in this file so that `needs: ci` gates it on the checks
+  # of the same commit. A separate `workflow_run` workflow would have to work
+  # that commit out again and would show up as a second, unconnected run.
+  # Setup and troubleshooting: docs/DEPLOY_CLOUD_RUN.md, "Automated deploy".
+  deploy:
+    name: deploy (staging)
+    needs: ci
+    # A pull request can never reach this job.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: https://bcc-rentals-78017895905.us-east1.run.app
+    concurrency:
+      group: deploy-bcc-rentals-staging
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      # Lets the job mint the OIDC token that Workload Identity Federation exchanges.
+      id-token: write
+    env:
+      GCP_PROJECT_ID: bcc-storefront-staging
+      GCP_REGION: us-east1
+      SERVICE_NAME: bcc-rentals
+    steps:
+      # Fail here rather than skip. A skipped job would hide that nothing was
+      # deployed.
+      - name: Check the one-time deploy setup
+        env:
+          WIF_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          DEPLOY_SA: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          set -euo pipefail
+          missing=()
+          [ -n "$WIF_PROVIDER" ] || missing+=(GCP_WORKLOAD_IDENTITY_PROVIDER)
+          [ -n "$DEPLOY_SA" ] || missing+=(GCP_DEPLOY_SERVICE_ACCOUNT)
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error title=Nothing was deployed::Missing GitHub variable(s): ${missing[*]}. A human must finish the steps in docs/DEPLOY_CLOUD_RUN.md, section 'One-time setup', and then re-run this job."
+            exit 1
+          fi
+
+      # The source goes into src/ on purpose. The auth step writes a credential
+      # file (gha-creds-*.json) to the workspace root, and `--source .` uploads
+      # the directory it runs in. Keeping the two apart keeps the credential out
+      # of the upload and out of the image build.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: src
+          persist-credentials: false
+
+      # Keyless: no service-account key exists.
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          project_id: ${{ env.GCP_PROJECT_ID }}
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+
+      # Code only. The service keeps its env vars, secrets and
+      # --no-invoker-iam-check from one revision to the next, and
+      # scripts/deploy/set-staging-env.sh owns the env vars and secrets. Do not
+      # add --allow-unauthenticated (the org policy rejects it), --set-env-vars
+      # (it replaces the whole set), --set-secrets or --set-build-env-vars.
+      - name: Deploy to Cloud Run
+        working-directory: src
+        run: |
+          set -euo pipefail
+          gcloud run deploy "$SERVICE_NAME" \
+            --source . \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --port 8080 \
+            --labels "commit-sha=${GITHUB_SHA::7}" \
+            --quiet
+
+      - name: Assert the new revision is serving this commit
+        working-directory: src
+        run: ./scripts/ci/assert-revision-commit.sh "${GITHUB_SHA::7}"
+
+      - name: Assert the service is reachable
+        working-directory: src
+        run: |
+          set -euo pipefail
+          url="$(gcloud run services describe "$SERVICE_NAME" \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_REGION" \
+            --format 'value(status.url)')"
+          if [ -z "$url" ]; then
+            echo "::error title=No service URL::gcloud returned no status.url for ${SERVICE_NAME}."
+            exit 1
+          fi
+          ./scripts/ci/assert-service-reachable.sh "$url"
