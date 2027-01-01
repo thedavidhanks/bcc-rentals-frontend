@@ -161,6 +161,8 @@ Copy `.env.local.example` to `.env.local`. All vars are validated at boot via `l
 | `GCP_RENTALS_ACCOUNT`                                 | Google account for the admin ADC (`bcc-admin-adc.json`). Used only by `npm run gcp:logins`; not needed on Cloud Run. |
 | `GCP_VERTEX_ACCOUNT`                                  | Google account for the default ADC (Claude Code on Vertex AI). Used only by `npm run gcp:logins`; not needed on Cloud Run. |
 
+The developer follows [docs/CREDENTIAL_ROTATION.md](docs/CREDENTIAL_ROTATION.md) to rotate the PayPal, Resend and Neon credentials.
+
 ## Local end-to-end testing
 
 1. **PayPal sandbox**: create sandbox business + buyer accounts in the PayPal developer dashboard, set `PAYPAL_ENV=sandbox`. Sandbox card payments use PayPal's guest card fields (no separate card processor). Expose `localhost:3000` with a **reserved** ngrok domain so the webhook URL survives restarts: sign up at https://ngrok.com → **Domains** → reserve a free `*.ngrok-free.dev` subdomain, then run
