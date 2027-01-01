@@ -11,7 +11,15 @@ type Args = {
   totalFormatted: string;
   referenceNumber: string;
   orderId: string;
+  /** Marks the headline and appends the test footer. */
+  isTest?: boolean;
 };
+
+export const TEST_SUBJECT_PREFIX = "[TEST] ";
+export const TEST_HEADLINE_PREFIX = "TEST — ";
+
+/** Shared by the renter and staff emails. Static text, so nothing to escape. */
+export const TEST_FOOTER_HTML = `<div style="background: #fff8c5; border: 1px solid #d4a72c; border-radius: 6px; color: #111; font-size: 16px; margin-top: 24px; padding: 12px 16px;"><strong>This is a test email from the BCC rentals test environment. It is not a real reservation and no payment was taken.</strong></div>`;
 
 function escape(s: string): string {
   return s
@@ -32,7 +40,7 @@ export function renderConfirmationHtml(args: Args): string {
   return `<!doctype html>
 <html>
   <body style="font-family: -apple-system, BlinkMacSystemFont, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #111;">
-    <h1 style="font-size: 22px; margin-bottom: 8px;">Your rental is confirmed</h1>
+    <h1 style="font-size: 22px; margin-bottom: 8px;">${args.isTest ? TEST_HEADLINE_PREFIX : ""}Your rental is confirmed</h1>
     <p>Hi ${escape(args.customerName)},</p>
     <p>Thanks for renting from the Bachman Community Center. Here are your details:</p>
     <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
@@ -44,7 +52,7 @@ export function renderConfirmationHtml(args: Args): string {
       <tr><td style="padding: 6px 0;"><strong>Order ID</strong></td><td>${escape(args.orderId)}</td></tr>
     </table>
     <p>If you need to change or cancel, reply to this email or contact <a href="mailto:reservations@bachmancc.org">reservations@bachmancc.org</a>.</p>
-    <p style="color: #666; font-size: 12px; margin-top: 32px;">Bachman Community Center · Walden, TN · <a href="https://bachmancc.org">bachmancc.org</a></p>
+    <p style="color: #666; font-size: 12px; margin-top: 32px;">Bachman Community Center · Walden, TN · <a href="https://bachmancc.org">bachmancc.org</a></p>${args.isTest ? `\n    ${TEST_FOOTER_HTML}` : ""}
   </body>
 </html>`;
 }

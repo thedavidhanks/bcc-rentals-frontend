@@ -202,6 +202,13 @@ The app is containerized (`output: 'standalone'`) and deployed to Cloud Run — 
 - Custom domain: `rentals.bachmancc.org` via Cloud Run domain mapping.
 - Register the production webhook URL in the PayPal dashboard against the Cloud Run HTTPS URL.
 
+## Runbooks
+
+Staff and developers follow these written procedures when something goes wrong.
+
+1. [A customer paid but got no confirmation](docs/runbooks/paid-no-confirmation.md)
+2. [Neon database incident](docs/runbooks/neon-incident.md)
+
 ## Adding a new rental product
 
 Products live in Postgres, so this is **data, not code** — no new pages, API routes, env vars, or deploys:
